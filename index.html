@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title></title>
+  <style>
+    /* 페이지 바깥은 연한 핑크색으로 두고 게임만 화면 위쪽 가운데에 둡니다. */
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #f8e8ee;
+      color: #51444a;
+      font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+    }
+
+    .game {
+      width: min(720px, calc(100vw - 28px));
+      margin: 16px auto 24px;
+    }
+
+    /* 위쪽 장면 영역 */
+    .scene {
+      position: relative;
+      height: clamp(178px, 29vw, 210px);
+      overflow: hidden;
+      background: #f2dce4;
+      border: 1px solid #d9bfc9;
+      border-bottom: 0;
+    }
+    .scene-image {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* 현재 가치 하나만 표시하는 진행 바 */
+    .progress {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      right: 14px;
+      padding: 8px 10px 10px;
+      background: rgba(255, 249, 251, 0.88);
+      border: 1px solid rgba(217, 191, 201, 0.9);
+    }
+    .progress-label {
+      margin-bottom: 6px;
+      font-size: 12px;
+      line-height: 1;
+    }
+    .progress-track {
+      height: 14px;
+      overflow: hidden;
+      background: #ead9df;
+      border: 1px solid #d9c2cb;
+    }
+    .progress-fill {
+      width: 0%;
+      height: 100%;
+      background: #d99ab2;
+    }
+
+    /* 아래쪽 대화 영역 */
+    .dialogue {
+      position: relative;
+      display: flex;
+      gap: 12px;
+      height: 230px;
+      padding: 12px 14px 28px;
+      overflow-y: auto;
+      background: #fffafd;
+      border: 1px solid #d9bfc9;
+      cursor: pointer;
+    }
+    .dialogue.has-choices {
+      height: 230px;
+      padding-bottom: 12px;
+      cursor: default;
+    }
+    .portrait-frame {
+      flex: 0 0 68px;
+      width: 68px;
+      height: 91px;
+      overflow: hidden;
+      background: #f8e8ee;
+      border: 1px solid #d9bfc9;
+    }
+    .portrait {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    .dialogue-content {
+      display: flex;
+      flex: 1;
+      min-width: 0;
+      flex-direction: column;
+    }
+    .speaker {
+      min-height: 19px;
+      margin: 0 0 7px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #9b657b;
+    }
+    .line-text {
+      white-space: pre-line;
+      font-size: 14px;
+      line-height: 1.65;
+      word-break: keep-all;
+    }
+    .next-arrow {
+      position: absolute;
+      right: 13px;
+      bottom: 10px;
+      width: 0;
+      height: 0;
+      border-top: 6px solid transparent;
+      border-bottom: 6px solid transparent;
+      border-left: 8px solid #b77e94;
+    }
+    .choices {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+      margin-top: 10px;
+    }
+    .choice-button {
+      min-height: 48px;
+      padding: 8px 10px;
+      border: 1px solid #d8b8c5;
+      background: #f9eaf0;
+      color: #59464f;
+      font: inherit;
+      font-size: 12px;
+      line-height: 1.45;
+      text-align: left;
+      word-break: keep-all;
+      cursor: pointer;
+    }
+    .choice-button:hover, .start-button:hover, .restart-button:hover {
+      background: #f2dce5;
+    }
+    .choice-button:focus-visible, .start-button:focus-visible, .restart-button:focus-visible {
+      outline: 2px solid #a96c84;
+      outline-offset: 2px;
+    }
+
+    .start-area, .restart-area {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      justify-content: center;
+    }
+    .start-button, .restart-button {
+      padding: 10px 24px;
+      border: 1px solid #d1aab9;
+      background: #f8e5ec;
+      color: #694d59;
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    @media (max-width: 520px) {
+      .game { width: calc(100vw - 20px); margin-top: 10px; }
+      .scene { height: 36vw; min-height: 150px; }
+      .dialogue { height: 300px; padding: 10px 10px 27px; gap: 9px; }
+      .dialogue.has-choices { height: 300px; }
+      .portrait-frame { flex-basis: 58px; width: 58px; height: 77px; }
+      .line-text { font-size: 13px; }
+      .choices { grid-template-columns: 1fr; gap: 6px; }
+      .choice-button { min-height: 40px; padding: 7px 9px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="game">
+    <section class="scene" aria-label="장면">
+      <img id="sceneImage" class="scene-image" src="assets/bg_consideration.png" alt="">
+      <div id="progress" class="progress" hidden>
+        <div id="progressLabel" class="progress-label"></div>
+        <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+      </div>
+    </section>
+
+    <section id="dialogue" class="dialogue" aria-label="대화" onclick="nextDialogue()">
+      <div id="portraitFrame" class="portrait-frame" hidden>
+        <img id="portrait" class="portrait" alt="">
+      </div>
+      <div class="dialogue-content">
+        <div id="speaker" class="speaker" hidden></div>
+        <div id="lineText" class="line-text" hidden></div>
+        <div id="choices" class="choices" hidden></div>
+        <div id="startArea" class="start-area">
+          <button id="startButton" class="start-button" type="button" onclick="startGame(event)">축제 준비하기</button>
+        </div>
+        <div id="restartArea" class="restart-area" hidden>
+          <button id="restartButton" class="restart-button" type="button" onclick="restartGame(event)">다시 축제 준비하기</button>
+        </div>
+      </div>
+      <div id="nextArrow" class="next-arrow" hidden></div>
+    </section>
+  </main>
+
+  <script>
+    // 대사는 한 줄씩 표시하고, 선택 장면에는 네 개의 버튼을 붙입니다.
+    const stages = [
+      {
+        value: "배려",
+        background: "bg_consideration.png",
+        character: "하린",
+        portrait: "harin",
+        events: [
+          { type: "line", speaker: null, text: "방과 후 교실. 모두 돌아간 뒤에도 하린은 포스터를 수정하고 있다." },
+          { type: "line", speaker: "하린", face: "bitter", text: "아... 이것도 아닌 것 같은데." },
+          { type: "line", speaker: "하린", face: "bitter", text: "처음 생각했던 분위기가 잘 안 나와.\n괜찮아. 조금만 더 하면 끝날 거야." },
+          {
+            type: "choice", speaker: null,
+            text: "하린은 한참 화면을 바라보다가 지우개를 내려놓는다.",
+            options: [
+              { text: "어디를 가장 고치고 싶은지 먼저 보여줄래? 네가 원하는 분위기는 네가 정하고, 나머지 작업은 같이 나누자.", score: 10, reaction: "아, 그러면 좋겠다. 내가 꼭 손보고 싶은 부분부터 보여줄게.", face: "smile" },
+              { text: "천천히 해. 우리야 여기서 기다리는 데 익숙하니까. 그래도 도와줄 건 말해 줘.", score: 7, reaction: "미안... 기다리게 해서. 그럼 조금만 같이 봐줄래?", face: "bitter" },
+              { text: "혼자 다 할 거라더니 결국 늦어졌네. 이제 우리도 기다리기 힘드니까 빨리 정해.", score: 5, reaction: "...응. 최대한 빨리 정리할게.", face: "bitter" },
+              { text: "네가 맡았으니 네가 끝내. 우리까지 붙잡지 말고.", score: 0, reaction: "알겠어. 나 혼자 마저 할게.", face: "bitter" }
+            ]
+          },
+          { type: "line", speaker: null, text: "다음 날 점심시간. 하린은 여전히 혼자 디자인 시안을 정리하고 있다." },
+          { type: "line", speaker: "나", text: "아직도 수정하고 있어?" },
+          { type: "line", speaker: "하린", face: "bitter", text: "응. 사실 부탁하면 다들 자기 일을 멈춰야 하잖아.\n괜히 나 때문에 다른 친구들이 더 바빠질까 봐." },
+          {
+            type: "choice", speaker: null,
+            text: "하린은 출력용 파일을 정리하다가 잠시 손을 멈춘다.",
+            options: [
+              { text: "네가 중요하게 생각하는 그림 부분은 직접 정해 줘. 대신 출력 준비와 테두리 장식은 내가 맡을게. 중간 시안도 같이 보자.", score: 10, reaction: "그럼 그림은 내가 마무리할게. 출력 준비를 맡아주면 정말 도움이 될 것 같아.", face: "smile" },
+              { text: "네 기준에 맞추느라 다들 바빠지는 건 이제 익숙하니까. 뭐부터 도와주면 돼?", score: 7, reaction: "그렇게 말하면 좀 미안한데... 그래도 고마워.", face: "bitter" },
+              { text: "처음부터 그렇게 까다롭게 고르지만 않았어도 여기까지 안 밀렸겠지. 그래도 남은 일은 말해 봐.", score: 5, reaction: "내가 너무 오래 붙잡고 있었나 봐. 일단 혼자 정리해 볼게.", face: "bitter" },
+              { text: "네가 마음에 들 때까지 혼자 고쳐. 우리한테 또 다시 하라고 하지 말고.", score: 0, reaction: "응... 더 부탁하지 않을게.", face: "bitter" }
+            ]
+          },
+          { type: "line", speaker: null, text: "포스터 인쇄가 끝난 뒤, 중요한 부분의 색이 시안과 다르게 나온 것을 발견했다." },
+          { type: "line", speaker: "하린", face: "bitter", text: "이렇게 나올 줄은 몰랐어.\n내가 마지막으로 확인했어야 했는데..." },
+          {
+            type: "choice", speaker: null,
+            text: "하린은 포스터를 내려다본다. 다시 출력하기에는 시간이 빠듯하다.",
+            options: [
+              { text: "지금 와서 완벽하게 고칠 시간은 없잖아. 계속 그렇게 신경 쓰더니 결국 이거네.", score: 5, reaction: "알아... 나도 이럴 생각은 아니었어.", face: "bitter" },
+              { text: "네가 실수했으니 네가 해결해. 이제 다들 기다려 줄 여유 없어.", score: 0, reaction: "...내가 어떻게든 해볼게.", face: "bitter" },
+              { text: "속상하겠다. 네가 공들인 디자인이니까 더 신경 쓰일 거야. 살릴 수 있는 부분을 같이 확인하고 다른 방법을 찾아보자.", score: 10, reaction: "고마워. 색은 조금 달라도 원래 분위기는 살릴 수 있을 것 같아. 같이 해보자.", face: "smile" },
+              { text: "이 정도면 괜찮아. 네 눈에만 큰일이지, 우린 어차피 대충 봐도 모르니까.", score: 7, reaction: "그런가... 그래도 내가 생각한 모습이랑 달라서 조금 아쉽네.", face: "bitter" }
+            ]
+          },
+          { type: "line", speaker: "하린", face: "smile", text: "처음에는 내가 다 해야 한다고 생각했어.\n그런데 같이하니까 생각보다 훨씬 수월하네." },
+          { type: "line", speaker: null, text: "하린은 완성된 포스터를 친구들에게 보여주며 웃었다." }
+        ]
+      },
+      {
+        value: "존중",
+        background: "bg_respect.png",
+        character: "서아",
+        portrait: "seoa",
+        events: [
+          { type: "line", speaker: null, text: "운영 회의. 포토존을 빠르게 운영하자는 도윤의 의견에 서아가 조심스럽게 말을 꺼낸다." },
+          { type: "line", speaker: "서아", face: "bitter", text: "사진만 찍고 가는 것보다는 짧은 메시지도 남길 수 있으면 좋겠어." },
+          { type: "line", speaker: "도윤", face: "bitter", text: "그러면 시간이 너무 오래 걸릴 것 같은데?" },
+          { type: "line", speaker: "서아", face: "bitter", text: "그렇지만 그냥 사진만 찍으면 다른 포토존이랑 크게 다를 게 없잖아." },
+          {
+            type: "choice", speaker: null,
+            text: "서아는 더 이야기하려다 입을 다문다.",
+            options: [
+              { text: "좋아, 서아 이야기부터 들어보자. 회의가 길어지는 건 뭐, 이제 놀랍지도 않네.", score: 7, reaction: "...그래. 내가 생각한 건 사진 옆에 짧게 한마디를 남기는 거야.", face: "bitter" },
+              { text: "그 아이디어로 만들고 싶은 경험이 뭔지 먼저 듣고 싶어. 준비 시간과 필요한 물품도 같이 따져보자.", score: 10, reaction: "고마워. 사진을 나중에 다시 봤을 때 그날의 기분도 떠올랐으면 좋겠어.", face: "smile" },
+              { text: "그렇게 특별한 아이디어라면 얼마나 특별한지 한번 들어나 보자.", score: 5, reaction: "그냥... 내 생각을 조금 더 설명해 보려고 했어.", face: "bitter" },
+              { text: "실현도 못 할 의견이면 시간 낭비하지 말고 접자.", score: 0, reaction: "응. 알겠어.", face: "bitter" }
+            ]
+          },
+          { type: "line", speaker: null, text: "다음 회의에서 서아의 제안을 바탕으로 운영 방식이 정리되었다. 하지만 메시지를 남기는 부분은 빠져 있었다." },
+          { type: "line", speaker: "서아", face: "bitter", text: "그런데 이건 내가 처음 생각했던 거랑 조금 다른데..." },
+          { type: "line", speaker: "도윤", face: "bitter", text: "시간이 부족하니까 꼭 필요한 부분만 남겼어." },
+          { type: "line", speaker: "서아", face: "bitter", text: "그렇구나. 내가 생각했던 건 단순히 사진을 찍는 게 아니었는데." },
+          {
+            type: "choice", speaker: null,
+            text: "서아는 정리된 운영안을 다시 읽어본다.",
+            options: [
+              { text: "아이디어는 네가 냈어도 다 같이 준비하잖아. 네 의도만 고집할 수는 없지.", score: 5, reaction: "고집하려는 건 아니었어. 그냥 처음 생각이랑 달라져서...", face: "bitter" },
+              { text: "우리가 편한 부분만 남기면서 네가 원한 경험은 빠졌네. 꼭 살리고 싶은 요소를 정하고 함께 수정해 보자.", score: 10, reaction: "메시지를 길게 쓰지 않아도 돼. 사진 아래에 한 줄만 남길 수 있으면 좋겠어.", face: "smile" },
+              { text: "네 의견도 꽤 반영했어. 이 정도면 네 아이디어라고 해도 되겠네?", score: 7, reaction: "응... 그렇게 봐줘서 고마워.", face: "bitter" },
+              { text: "이미 정했어. 네가 낸 아이디어라고 네가 결정권까지 갖는 건 아니야.", score: 0, reaction: "알겠어. 더 말하지 않을게.", face: "bitter" }
+            ]
+          },
+          { type: "line", speaker: null, text: "축제 당일 시범 운영. 한 학생이 사용 방법을 모르겠다며 포토존을 그냥 지나쳤다." },
+          { type: "line", speaker: "서아", face: "bitter", text: "아까 학생도 어떻게 이용하는지 잘 모르겠다고 했잖아." },
+          { type: "line", speaker: "도윤", face: "bitter", text: "지금 안내판까지 만들면 시작 시간이 늦어질 수도 있어." },
+          { type: "line", speaker: "서아", face: "bitter", text: "그럼... 그냥 지금대로 해야 하나?" },
+          {
+            type: "choice", speaker: null,
+            text: "서아는 준비실 한쪽에 놓인 빈 종이를 바라본다.",
+            options: [
+              { text: "이제 네 의견은 그만 듣자. 네가 말한 방식 때문에 운영이 늦어졌어.", score: 0, reaction: "...응. 더 말하지 않을게.", face: "bitter" },
+              { text: "그럼 네가 설명 담당하면 되겠네. 네 아이디어니까 제일 잘 알겠지. 우리가 또 맞춰야겠지만.", score: 7, reaction: "내가 설명할게. 다만 조금만 같이 도와주면 좋겠어.", face: "bitter" },
+              { text: "이럴 줄 알았으면 처음부터 쉬운 걸로 했지. 이제 와서 네 아이디어를 고치자니 번거롭네.", score: 5, reaction: "그렇게까지 번거로운 일은 아니라고 생각했는데... 알겠어.", face: "bitter" },
+              { text: "방금 학생도 사용법을 몰랐으니 안내가 필요할 수 있겠다. 네 생각을 듣고 남은 시간 안에 가능한 방법을 함께 정하자.", score: 10, reaction: "간단한 안내만 있어도 될 것 같아. 문구는 내가 정리할게. 같이 붙여줄래?", face: "smile" }
+            ]
+          },
+          { type: "line", speaker: "서아", face: "smile", text: "내 생각이 항상 그대로 받아들여져야 하는 건 아니겠지.\n그래도 서로 어떻게 생각하는지는 이야기할 수 있었으면 좋겠어." },
+          { type: "line", speaker: null, text: "서아는 친구들과 함께 만든 안내판을 바라보며 웃었다." }
+        ]
+      },
+      {
+        value: "협동",
+        background: "bg_cooperation.png",
+        character: "도윤",
+        portrait: "doyoon",
+        events: [
+          { type: "line", speaker: null, text: "축제 시작 한 시간 전. 도윤의 체크리스트에는 대부분의 항목에 자기 이름이 적혀 있다." },
+          { type: "line", speaker: "도윤", face: "bitter", text: "장식은 내가 확인할게.\n물품도 내가 한 번 더 점검해야겠어." },
+          { type: "line", speaker: "도윤", face: "bitter", text: "다른 사람들은 일단 맡은 것만 진행해 줘." },
+          {
+            type: "choice", speaker: null,
+            text: "도윤은 체크리스트를 들고 준비실을 바쁘게 오간다.",
+            options: [
+              { text: "꼼꼼하긴 하다. 우리가 하면 불안해서 네가 다 하는 게 제일 편하겠지? 어디부터 거들면 돼?", score: 7, reaction: "그런 뜻은 아니었는데... 일단 물품 확인부터 같이 해줄래?", face: "bitter" },
+              { text: "네가 전체를 놓치지 않으려고 일을 다 쥐고 있네. 남은 일을 펼쳐놓고 함께 나누자.", score: 10, reaction: "좋아. 내가 확인할 것과 나눠 맡을 것을 다시 정리해 볼게.", face: "smile" },
+              { text: "다 네 방식대로 할 거면 우리한테 역할을 나눠줄 필요도 없었잖아. 이제 와서 바쁘다고 하면 어떡해?", score: 5, reaction: "내가 정리하면 더 빠를 줄 알았어. 일단 지금은 마저 확인할게.", face: "bitter" },
+              { text: "혼자 하겠다고 한 건 너야. 그러니 끝까지 네가 해.", score: 0, reaction: "알았어. 내가 할게.", face: "bitter" }
+            ]
+          },
+          { type: "line", speaker: null, text: "축제 시작 30분 전. 장식물을 옮기는 작업은 두 사람이 하고 있었고, 입구 안내판은 아직 준비되지 않았다." },
+          { type: "line", speaker: "도윤", face: "bitter", text: "분명히 각자 진행한다고 했는데 왜 일이 겹친 거지?\n그리고 안내판은 누가 하기로 했더라?" },
+          {
+            type: "choice", speaker: null,
+            text: "도윤은 체크리스트를 다시 펼쳐 들고 항목을 하나씩 찾는다.",
+            options: [
+              { text: "우리가 네 머릿속을 읽을 수는 없잖아. 지금이라도 체크리스트를 같이 보면 되겠네.", score: 7, reaction: "맞아. 내가 말로만 전달했네. 지금 역할을 다시 확인하자.", face: "bitter" },
+              { text: "혼자 관리하겠다더니 상황은 아무도 모르네. 계획표는 참 멋지게 만들었어.", score: 5, reaction: "지금은 그런 말 할 때가 아니잖아... 일단 정리부터 하자.", face: "bitter" },
+              { text: "누가 잘못했는지부터 따지지 말고 각자 맡은 일을 확인하자. 겹친 작업은 하나로 줄이고 안내판은 내가 맡을게.", score: 10, reaction: "고마워. 나는 남은 물품을 확인할게. 끝나면 서로 진행 상황도 알려주자.", face: "smile" },
+              { text: "이렇게 된 건 네가 제대로 전달하지 않았기 때문이잖아. 우리한테 묻지 마.", score: 0, reaction: "...내가 다시 확인할게.", face: "bitter" }
+            ]
+          },
+          { type: "line", speaker: null, text: "축제 시작 10분 전. 포토존의 큰 장식은 거의 끝났지만 사진 용지와 메시지 카드가 아직 정리되지 않았다." },
+          { type: "line", speaker: "도윤", face: "bitter", text: "이제 진짜 얼마 안 남았네.\n어느 것부터 마무리해야 하지?" },
+          { type: "line", speaker: "하린", face: "smile", text: "포스터랑 장식은 준비됐어. 남은 건 우리가 나눠서 하면 금방 끝날 것 같아." },
+          { type: "line", speaker: "서아", face: "smile", text: "메시지 카드도 정리해 뒀어. 안내판 옆에 놓으면 돼." },
+          {
+            type: "choice", speaker: null,
+            text: "도윤은 남은 준비물을 바라보다가 친구들을 돌아본다.",
+            options: [
+              { text: "일단 내가 다 할게. 너희는 손대지 않는 게 더 빠를 것 같아.", score: 5, reaction: "아니, 지금은 역할을 나누는 게 더 빠르겠다. 그래도 내가 마지막으로 확인은 할게.", face: "bitter" },
+              { text: "각자 알아서 마무리해. 끝나면 말해 줘.", score: 7, reaction: "좋아. 나는 물품을 확인할게. 서로 끝난 것만 바로 알려줘.", face: "bitter" },
+              { text: "남은 일을 같이 확인하자. 하린은 장식 마무리, 서아는 메시지 카드, 나는 물품과 운영을 맡을게. 끝나면 함께 점검하자.", score: 10, reaction: "좋아. 이렇게 나누면 놓치는 것도 없겠어. 다 끝나면 같이 마지막으로 확인하자.", face: "smile" },
+              { text: "네가 정리한다더니 아직도 남았네. 이제 우리한테 맡기지 말고 네가 알아서 해.", score: 0, reaction: "...내가 괜히 일을 어렵게 만들었나 봐.", face: "bitter" }
+            ]
+          },
+          { type: "line", speaker: "도윤", face: "smile", text: "다 됐다! 다들 고마워. 이제 진짜 축제 시작이네." },
+          { type: "line", speaker: null, text: "세 친구는 완성된 포토존 앞에 나란히 섰다. 마지막으로 서로의 옷매무새를 정리하고 웃었다." }
+        ]
+      }
+    ];
+
+    // 엔딩의 대사도 일반 대화와 같은 방식으로 한 줄씩 진행합니다.
+    const endings = {
+      fail: {
+        image: "ending_fail.png",
+        lines: ["이번에는 우리에게 {value}가 조금 부족했던 것 같아. 다시 처음부터 준비해 볼까?"]
+      },
+      good: {
+        image: "ending_good.png",
+        lines: [
+          "축제가 시작되자 포토존에는 사람들이 하나둘 모여들었다.",
+          "준비하는 동안에는 예상하지 못한 일도 많았지만, 축제는 성공이었다."
+        ]
+      },
+      true: {
+        image: "ending_true.png",
+        lines: [
+          "축제가 시작되자 포토존에는 사람들이 하나둘 모여들었다.",
+          "준비하는 동안에는 예상하지 못한 일도 많았지만, 축제는 대성공이었다.",
+          "같이 축제를 준비했던 시간은 평생 기억에 남을 것이다."
+        ]
+      }
+    };
+
+    const sceneImage = document.getElementById("sceneImage");
+    const progress = document.getElementById("progress");
+    const progressLabel = document.getElementById("progressLabel");
+    const progressFill = document.getElementById("progressFill");
+    const dialogue = document.getElementById("dialogue");
+    const portraitFrame = document.getElementById("portraitFrame");
+    const portrait = document.getElementById("portrait");
+    const speakerBox = document.getElementById("speaker");
+    const lineText = document.getElementById("lineText");
+    const choicesBox = document.getElementById("choices");
+    const startArea = document.getElementById("startArea");
+    const restartArea = document.getElementById("restartArea");
+    const nextArrow = document.getElementById("nextArrow");
+
+    let mode = "start";
+    let stageIndex = 0;
+    let eventIndex = 0;
+    let scores = [0, 0, 0];
+    let choiceCounts = [0, 0, 0];
+    let reaction = null;
+    let endingType = "";
+    let endingIndex = 0;
+
+    // 이미지가 아직 폴더에 없어도 깨진 이미지 표시 대신 배경색을 유지합니다.
+    function setImage(element, path) {
+      element.style.display = "block";
+      element.onerror = function () { element.style.display = "none"; };
+      element.onload = function () { element.style.display = "block"; };
+      element.src = "assets/" + path;
+    }
+
+    function setScene(path) {
+      setImage(sceneImage, path);
+    }
+
+    function startGame(event) {
+      if (event) event.stopPropagation();
+      scores = [0, 0, 0];
+      choiceCounts = [0, 0, 0];
+      stageIndex = 0;
+      eventIndex = 0;
+      reaction = null;
+      endingType = "";
+      endingIndex = 0;
+      mode = "game";
+      render();
+    }
+
+    function restartGame(event) {
+      startGame(event);
+    }
+
+    function renderProgress() {
+      const current = stages[stageIndex];
+      progress.hidden = false;
+      progressLabel.textContent = current.value;
+      progressFill.style.width = (scores[stageIndex] / 30 * 100) + "%";
+    }
+
+    // 캐릭터가 말할 때만 왼쪽 사진을 보여 줍니다. 나레이션에는 사진이 없습니다.
+    function renderLine(line) {
+      dialogue.classList.remove("has-choices");
+      portraitFrame.hidden = true;
+      speakerBox.hidden = false;
+      lineText.hidden = false;
+      choicesBox.hidden = true;
+      startArea.hidden = true;
+      restartArea.hidden = true;
+      nextArrow.hidden = false;
+
+      speakerBox.textContent = line.speaker || "…";
+      lineText.textContent = line.text;
+
+      const character = stages[stageIndex];
+      if (line.speaker && line.speaker === character.character) {
+        portraitFrame.hidden = false;
+        setImage(portrait, character.portrait + "_" + (line.face || "smile") + ".png");
+        portrait.alt = character.character;
+      }
+    }
+
+    function renderChoice(choice) {
+      dialogue.classList.add("has-choices");
+      portraitFrame.hidden = true;
+      speakerBox.hidden = false;
+      lineText.hidden = false;
+      choicesBox.hidden = false;
+      startArea.hidden = true;
+      restartArea.hidden = true;
+      nextArrow.hidden = true;
+      speakerBox.textContent = choice.speaker || "…";
+      lineText.textContent = choice.text;
+      const character = stages[stageIndex];
+      if (choice.speaker === character.character) {
+        portraitFrame.hidden = false;
+        setImage(portrait, character.portrait + "_" + (choice.face || "smile") + ".png");
+        portrait.alt = character.character;
+      }
+
+      // 버튼은 선택 순간마다 새로 만들고, 누른 즉시 해당 반응으로 넘어갑니다.
+      choicesBox.innerHTML = "";
+      choice.options.forEach(function (option, index) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "choice-button";
+        button.textContent = option.text;
+        button.addEventListener("click", function (event) {
+          event.stopPropagation();
+          selectChoice(option);
+        });
+        choicesBox.appendChild(button);
+      });
+    }
+
+    function renderStart() {
+      setScene("bg_consideration.png");
+      progress.hidden = true;
+      dialogue.classList.remove("has-choices");
+      portraitFrame.hidden = true;
+      speakerBox.hidden = true;
+      lineText.hidden = true;
+      choicesBox.hidden = true;
+      startArea.hidden = false;
+      restartArea.hidden = true;
+      nextArrow.hidden = true;
+    }
+
+    function renderEnding() {
+      const ending = endings[endingType];
+      setScene(ending.image);
+      progress.hidden = true;
+      if (endingIndex >= ending.lines.length) {
+        dialogue.classList.remove("has-choices");
+        portraitFrame.hidden = true;
+        speakerBox.hidden = true;
+        lineText.hidden = true;
+        choicesBox.hidden = true;
+        startArea.hidden = true;
+        restartArea.hidden = false;
+        nextArrow.hidden = true;
+        return;
+      }
+      renderLine({ speaker: null, text: ending.lines[endingIndex] });
+      portraitFrame.hidden = true;
+      speakerBox.textContent = "…";
+      startArea.hidden = true;
+      restartArea.hidden = true;
+    }
+
+    function render() {
+      if (mode === "start") {
+        renderStart();
+        return;
+      }
+      if (mode === "ending") {
+        renderEnding();
+        return;
+      }
+
+      const current = stages[stageIndex];
+      setScene(current.background);
+      renderProgress();
+
+      if (reaction) {
+        renderLine({ speaker: current.character, face: reaction.face, text: reaction.text });
+        return;
+      }
+
+      const currentEvent = current.events[eventIndex];
+      if (!currentEvent) {
+        moveToNextStage();
+        return;
+      }
+      if (currentEvent.type === "choice") renderChoice(currentEvent);
+      else renderLine(currentEvent);
+    }
+
+    function selectChoice(option) {
+      // 선택 버튼 클릭은 여기서 딱 한 번만 점수에 반영됩니다.
+      if (mode !== "game" || reaction) return;
+      const currentEvent = stages[stageIndex].events[eventIndex];
+      if (!currentEvent || currentEvent.type !== "choice") return;
+      scores[stageIndex] += option.score;
+      choiceCounts[stageIndex] += 1;
+      reaction = {
+        text: option.reaction,
+        face: option.face || (option.score === 10 ? "smile" : "bitter"),
+        isLastChoice: choiceCounts[stageIndex] === 3
+      };
+      render();
+    }
+
+    function nextDialogue() {
+      if (mode === "start") return;
+      if (mode === "ending") {
+        const ending = endings[endingType];
+        if (endingIndex < ending.lines.length) endingIndex += 1;
+        render();
+        return;
+      }
+
+      // 선택지가 떠 있을 때 대화창을 눌러도 선택을 건너뛰지 않습니다.
+      if (!reaction) {
+        const currentEvent = stages[stageIndex].events[eventIndex];
+        if (currentEvent && currentEvent.type === "choice") return;
+        eventIndex += 1;
+        render();
+        return;
+      }
+
+      const completedLastChoice = reaction.isLastChoice;
+      reaction = null;
+      eventIndex += 1;
+
+      // 한 가치의 세 번째 선택 반응을 확인한 뒤에 통과 여부를 판정합니다.
+      if (completedLastChoice && scores[stageIndex] < 20) {
+        beginEnding("fail", stages[stageIndex].value);
+        return;
+      }
+      render();
+    }
+
+    function moveToNextStage() {
+      stageIndex += 1;
+      eventIndex = 0;
+      reaction = null;
+      if (stageIndex >= stages.length) {
+        const isPerfect = scores.every(function (score) { return score === 30; });
+        beginEnding(isPerfect ? "true" : "good");
+        return;
+      }
+      render();
+    }
+
+    function beginEnding(type, value) {
+      endingType = type;
+      endingIndex = 0;
+      mode = "ending";
+      if (type === "fail") endings.fail.lines[0] = "이번에는 우리에게 " + value + "가 조금 부족했던 것 같아. 다시 처음부터 준비해 볼까?";
+      render();
+    }
+
+    // 페이지를 처음 열면 시작 화면만 표시합니다.
+    render();
+  </script>
+</body>
+</html>
